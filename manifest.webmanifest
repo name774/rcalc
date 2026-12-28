@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "トイペ・ティッシュ・単価計算 - RollCalc",
+  "short_name": "トイペ換算",
+  "description": "トイペ・ティッシュの換算と、価格・個数から1個あたりの単価を一覧で比較できます。",
+  "lang": "ja",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

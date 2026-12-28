@@ -1,0 +1,7 @@
+# build.ps1 で生成される公開用ビルド成果物
+dist/
+
+# OS / エディタ生成ファイル
+.DS_Store
+Thumbs.db
+desktop.ini

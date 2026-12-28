@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>RollCalc - トイペ・ティッシュ・単価計算</title>
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="トイペ換算">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <script src="/pwa.js" defer></script>
+  <style>
+    [hidden] { display: none !important; }
+    .calculator-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .calculator-tabs button { flex: 1; padding: 12px 8px; font-size: 1rem; }
+    .calculator-tabs button[aria-pressed="true"] { background: var(--primary); color: var(--bg); }
+    .calculator-tabs button { min-width: 0; padding: 10px 3px; font-size: clamp(12px, 3.4vw, 16px); white-space: nowrap; }
+    body.unit-mode { padding-top: 8px; }
+    .unit-mode header { margin-bottom: 4px; }
+    .unit-mode .install-banner { margin-bottom: 6px; padding: 8px 10px; }
+    .unit-mode .calculator-tabs { margin-bottom: 4px; }
+    .unit-mode .action-bar { margin-bottom: 4px; gap: 4px; }
+    .unit-mode .action-bar .btn { padding: 8px 3px; font-size: 12px; }
+    .unit-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+    .unit-table th { height: 28px; color: var(--text-muted); font-weight: 500; text-align: left; }
+    .unit-table td { height: 34px; padding: 1px 2px; border-bottom: 1px solid var(--surface-border); background: var(--surface); }
+    .unit-table input { display: block; width: 100%; min-width: 0; height: 30px; padding: 2px 3px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--text-main); font-size: 16px; }
+    .unit-table input:focus { outline: 1px solid var(--primary); background: var(--bg); }
+    .unit-table input[type="number"] { appearance: textfield; text-align: right; }
+    .unit-table input::-webkit-inner-spin-button, .unit-table input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .unit-table .unit-result { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .unit-table .is-cheapest .unit-result { color: #34d399; font-weight: 700; }
+    .unit-table .icon-btn { width: 28px; height: 30px; padding: 0; }
+    .unit-table .drag-handle { touch-action: none; cursor: grab; user-select: none; font-size: 18px; }
+    .unit-table .dragging td { background: #334155; }
+    .unit-table .dragging .drag-handle { cursor: grabbing; color: var(--primary); }
+    .unit-mode footer { margin-top: 8px; }
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-hover: #0284c7;
+      --accent: #10b981;
+      --accent-bg: rgba(16, 185, 129, 0.12);
+      --accent-border: #059669;
+      --danger: #ef4444;
+      --card-radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text-main);
+      padding: 16px 12px 100px;
+      line-height: 1.5;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .subtitle {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* 換算モードトグル */
+    .mode-switch-container {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 12px;
+      padding: 4px;
+      display: flex;
+      margin-bottom: 16px;
+      gap: 4px;
+    }
+
+    .mode-btn {
+      flex: 1;
+      padding: 8px 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .mode-btn.active {
+      background: var(--surface-border);
+      color: var(--text-main);
+    }
+
+    /* アクションバー */
+    .action-bar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--bg);
+      padding: calc(8px + env(safe-area-inset-top, 0px)) 0 8px;
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, transform 0.05s;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #0f172a;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      color: var(--text-main);
+    }
+
+    /* 商品カードリスト */
+    .item-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--card-radius);
+      padding: 14px;
+      position: relative;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .card.is-cheapest {
+      border-color: var(--accent-border);
+      background: linear-gradient(180deg, var(--accent-bg) 0%, var(--surface) 35%);
+      box-shadow: 0 4px 20px -2px rgba(16, 185, 129, 0.25);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+
+    .item-name-input {
+      background: transparent;
+      border: none;
+      border-bottom: 1px dashed var(--surface-border);
+      color: var(--text-main);
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding: 2px 4px;
+      width: 100%;
+    }
+
+    .item-name-input:focus {
+      outline: none;
+      border-bottom-color: var(--primary);
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 6px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+
+    .icon-btn:hover {
+      color: var(--text-main);
+      background: var(--surface-border);
+    }
+
+    .icon-btn.danger:hover {
+      color: var(--danger);
+    }
+
+    /* 計算結果バナー */
+    .result-banner {
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .result-main {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .result-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .result-val {
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: var(--text-main);
+      font-feature-settings: "tnum";
+    }
+
+    .card.is-cheapest .result-val {
+      color: #34d399;
+    }
+
+    .result-unit {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .diff-badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      display: inline-block;
+    }
+
+    .diff-badge.best {
+      background: var(--accent);
+      color: #064e3b;
+    }
+
+    .diff-badge.more {
+      background: rgba(239, 68, 68, 0.15);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    /* 入力グリッド */
+    .input-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .input-label {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .input-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-field {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid var(--surface-border);
+      border-radius: 8px;
+      padding: 8px 30px 8px 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-main);
+      font-feature-settings: "tnum";
+    }
+
+    .input-field:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .input-suffix {
+      position: absolute;
+      right: 10px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* タイプ切替（シングル / ダブル） */
+    .type-toggle {
+      display: flex;
+      background: #0f172a;
+      border: 1px solid var(--surface-border);
+      border-radius: 8px;
+      padding: 2px;
+      height: 38px;
+    }
+
+    .type-btn {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .type-btn.active {
+      background: var(--surface-border);
+      color: var(--text-main);
+    }
+
+    /* クイック選択チップ */
+    .quick-chips {
+      display: flex;
+      gap: 4px;
+      margin-top: 6px;
+    }
+
+    .chip {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+      font-size: 0.65rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .chip:active {
+      background: var(--primary);
+      color: #0f172a;
+    }
+
+    /* フッター補足 */
+    footer {
+      margin-top: 24px;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    /* 画面上部のPWAインストール誘導バナー */
+    .install-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(16, 185, 129, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.35);
+    }
+
+    .install-banner-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .install-banner-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .install-banner-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.25;
+    }
+
+    .install-banner-desc {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      line-height: 1.3;
+      margin-top: 2px;
+    }
+
+    .install-banner-cta {
+      flex: 0 0 auto;
+      padding: 8px 12px;
+      font-size: 0.78rem;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(56, 189, 248, 0.28);
+    }
+
+    .install-banner-close {
+      flex-shrink: 0;
+      padding: 4px 6px;
+      font-size: 0.85rem;
+      line-height: 1;
+    }
+
+    /* PWAインストール案内モーダル */
+    .install-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    @media (min-width: 520px) {
+      .install-modal-backdrop {
+        align-items: center;
+      }
+    }
+
+    .install-modal {
+      width: 100%;
+      max-width: 440px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 18px;
+      padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.55);
+      color: var(--text-main);
+    }
+
+    .install-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .install-modal-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .install-modal-brand img {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .install-modal-title {
+      font-size: 1rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .install-modal-sub {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    .install-modal-alert {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      margin-bottom: 12px;
+    }
+
+    .install-modal-lead {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+
+    .install-steps {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .install-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+
+    .install-step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: var(--primary);
+      color: #0f172a;
+      font-size: 0.75rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .install-step-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .install-step-body strong {
+      color: var(--primary);
+    }
+
+    .install-inline-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--text-main);
+      border-radius: 6px;
+      padding: 1px 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      vertical-align: middle;
+      margin: 0 2px;
+    }
+
+    .install-inline-badge svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    .install-modal-actions {
+      display: flex;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <section class="install-banner" id="pwaInstallBanner" aria-label="アプリのインストール案内" hidden>
+      <img class="install-banner-icon" src="/icons/icon-192.png" alt="トイペ換算アイコン" width="34" height="34">
+      <div class="install-banner-text">
+        <div class="install-banner-title" id="pwaBannerTitle">ホーム画面にアプリを追加</div>
+        <div class="install-banner-desc" id="pwaBannerDesc">お店でアイコンからすぐ起動・オフライン対応</div>
+      </div>
+      <button type="button" class="btn btn-primary install-banner-cta" id="pwaInstallButton">インストール</button>
+      <button type="button" class="icon-btn install-banner-close" id="pwaBannerDismiss" aria-label="インストール案内を閉じる" title="今は閉じる">✕</button>
+    </section>
+
+    <nav class="calculator-tabs" aria-label="換算の種類">
+      <button class="btn btn-secondary" id="tab-toilet" aria-pressed="true" onclick="setCalculator('toilet')">トイペ換算</button>
+      <button class="btn btn-secondary" id="tab-tissue" aria-pressed="false" onclick="setCalculator('tissue')">ティッシュ換算</button>
+      <button class="btn btn-secondary" id="tab-unit" aria-pressed="false" onclick="setCalculator('unit')">単価計算</button>
+    </nav>
+    <div class="subtitle" id="calculatorSubtitle">トイレットペーパー実質単価判定（50mシングル換算）</div>
+  </header>
+
+  <!-- 換算モード切り替え -->
+  <div class="mode-switch-container" id="toiletModes">
+    <button class="mode-btn active" id="mode-physical" onclick="setMode('physical')">
+      ダブルはシングルの2倍として計算
+    </button>
+    <button class="mode-btn" id="mode-practical" onclick="setMode('practical')">
+      ダブルはシングルの1.35倍として計算
+    </button>
+  </div>
+
+  <!-- 操作ボタン群 -->
+  <div class="action-bar">
+    <button class="btn btn-primary" onclick="addItem()">＋ 商品を追加</button>
+    <button class="btn btn-secondary" onclick="sortByPrice()">安い順にソート</button>
+    <button class="btn btn-secondary" onclick="resetAll()">リセット</button>
+  </div>
+
+  <!-- カードリスト展開領域 -->
+  <div class="item-list" id="itemList"></div>
+
+  <footer id="calculatorFootnote">
+    ※ 基準：50mシングルロール1個あたりの税込換算価格です。
+  </footer>
+
+  <!-- PWAインストール手順モーダル（iOS・アプリ内ブラウザ・手動案内用） -->
+  <div class="install-modal-backdrop" id="pwaInstallModal" role="dialog" aria-modal="true" aria-labelledby="pwaModalTitle" hidden>
+    <div class="install-modal">
+      <div class="install-modal-header">
+        <div class="install-modal-brand">
+          <img src="/icons/icon-192.png" alt="トイペ換算アイコン" width="40" height="40">
+          <div>
+            <div class="install-modal-title" id="pwaModalTitle">ホーム画面に追加する手順</div>
+            <div class="install-modal-sub">アプリとして登録すると1タップで開けます</div>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" id="pwaModalCloseIcon" aria-label="手順を閉じる">✕</button>
+      </div>
+
+      <div class="install-modal-alert" id="pwaModalAlert" hidden></div>
+      <p class="install-modal-lead" id="pwaModalLead"></p>
+      <ol class="install-steps" id="pwaModalSteps"></ol>
+
+      <div class="install-modal-actions">
+        <button type="button" class="btn btn-secondary" id="pwaCopyUrlButton" hidden>URLをコピー</button>
+        <button type="button" class="btn btn-primary" id="pwaModalDoneButton">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 状態管理
+    let calcMode = 'physical'; // 'physical' (2.0x) or 'practical' (1.35x)
+    let items = [];
+    let activeCalculator = 'toilet';
+    function blankUnitRows() {
+      return [{ id: Date.now(), name: '', price: '', quantity: '' }];
+    }
+    const calculatorItems = { toilet: [], tissue: [], unit: blankUnitRows() };
+
+    function storageKey() {
+      if (activeCalculator === 'unit') return 'rollcalc_unit_items';
+      return activeCalculator === 'tissue' ? 'rollcalc_tissue_items' : 'rollcalc_items';
+    }
+
+    function setCalculator(calculator) {
+      if (!['toilet', 'tissue', 'unit'].includes(calculator)) return;
+      calculatorItems[activeCalculator] = items;
+      activeCalculator = calculator;
+      items = calculatorItems[calculator];
+      updateCalculatorUI();
+      render();
+    }
+
+    function updateCalculatorUI() {
+      const tissue = activeCalculator === 'tissue';
+      const unit = activeCalculator === 'unit';
+      document.body.classList.toggle('unit-mode', unit);
+      document.getElementById('tab-unit').setAttribute('aria-pressed', String(unit));
+      document.getElementById('tab-toilet').setAttribute('aria-pressed', String(!tissue && !unit));
+      document.getElementById('tab-tissue').setAttribute('aria-pressed', String(tissue));
+      document.getElementById('toiletModes').hidden = tissue || unit;
+      document.getElementById('calculatorSubtitle').textContent = unit ? '価格 ÷ 個数 ＝ 1個あたりの単価' : tissue
+        ? 'ティッシュペーパー実質単価判定（1箱200組換算）'
+        : 'トイレットペーパー実質単価判定（50mシングル換算）';
+      document.getElementById('calculatorFootnote').textContent = unit ? '単価は円／個（小数第2位まで）。緑色は最安値。行は追加できます。' : tissue
+        ? '※ 基準：200組入り1箱あたりの税込換算価格です。「枚数」ではなく「組数」を入力してください。'
+        : '※ 基準：50mシングルロール1個あたりの税込換算価格です。';
+    }
+
+    // 初期化とLocalStorage読み込み
+    window.addEventListener('DOMContentLoaded', () => {
+      for (const [calculator, key] of [['toilet', 'rollcalc_items'], ['tissue', 'rollcalc_tissue_items'], ['unit', 'rollcalc_unit_items']]) {
+        try {
+          const saved = JSON.parse(localStorage.getItem(key));
+          if (Array.isArray(saved)) calculatorItems[calculator] = saved;
+          // Collapse the previous ten-row default only when every row is untouched.
+          if (calculator === 'unit' && Array.isArray(saved) && saved.length === 10 &&
+              saved.every(item => item.name === '' && item.price === '' && item.quantity === '')) {
+            calculatorItems.unit = blankUnitRows();
+            localStorage.setItem(key, JSON.stringify(calculatorItems.unit));
+          }
+        } catch (e) {}
+      }
+      items = calculatorItems[activeCalculator];
+      const savedMode = localStorage.getItem('rollcalc_mode');
+      if (savedMode) {
+        calcMode = savedMode;
+        updateModeUI();
+      }
+      updateCalculatorUI();
+      render();
+    });
+
+    function saveState() {
+      calculatorItems[activeCalculator] = items;
+      localStorage.setItem(storageKey(), JSON.stringify(items));
+      localStorage.setItem('rollcalc_mode', calcMode);
+    }
+
+    function setMode(mode) {
+      calcMode = mode;
+      updateModeUI();
+      saveState();
+      render();
+    }
+
+    function updateModeUI() {
+      document.getElementById('mode-physical').classList.toggle('active', calcMode === 'physical');
+      document.getElementById('mode-practical').classList.toggle('active', calcMode === 'practical');
+    }
+
+    // 計算コアロジック
+    function calculatePricePer50m(item) {
+      const length = parseFloat(item.length) || 0;
+      const rolls = parseFloat(item.rolls) || 0;
+      const price = parseFloat(item.price) || 0;
+
+      if (length <= 0 || rolls <= 0 || price <= 0) return 0;
+
+      // ダブル時の倍率
+      const multiplier = item.isDouble ? (calcMode === 'physical' ? 2.0 : 1.35) : 1.0;
+      const totalSingleEquivalentMeters = length * multiplier * rolls;
+      const rolls50m = totalSingleEquivalentMeters / 50;
+
+      return rolls50m > 0 ? (price / rolls50m) : 0;
+    }
+
+    // アイテム操作
+    function calculatePricePer200Pairs(item) {
+      const price = Number(item.price);
+      const pairs = Number(item.pairs);
+      const boxes = Number(item.boxes);
+      if (![price, pairs, boxes].every(value => Number.isFinite(value) && value > 0)) return 0;
+      return price / (pairs * boxes) * 200;
+    }
+
+    function calculateUnitPrice(item) {
+      if (activeCalculator === 'unit') {
+        const price = Number(item.price);
+        const quantity = Number(item.quantity);
+        if (item.price === '' || !Number.isFinite(price) || price < 0 || !Number.isSafeInteger(quantity) || quantity <= 0) return null;
+        const result = price / quantity;
+        return Number.isFinite(result) ? result : null;
+      }
+      return activeCalculator === 'tissue' ? calculatePricePer200Pairs(item) : calculatePricePer50m(item);
+    }
+
+    function addItem() {
+      const newId = Math.max(Date.now(), ...items.map(item => item.id + 1));
+      items.push(activeCalculator === 'unit' ? {
+        id: newId, name: '', price: '', quantity: ''
+      } : activeCalculator === 'tissue' ? {
+        id: newId, name: '', price: '', pairs: '', boxes: ''
+      } : {
+        id: newId,
+        name: '',
+        length: '',
+        isDouble: false,
+        rolls: '',
+        price: ''
+      });
+      saveState();
+      render();
+    }
+
+    function cloneItem(id) {
+      const target = items.find(it => it.id === id);
+      if (!target) return;
+      const newId = Math.max(Date.now(), ...items.map(item => item.id + 1));
+      items.push({
+        ...JSON.parse(JSON.stringify(target)),
+        id: newId,
+        name: `${target.name} (コピー)`
+      });
+      saveState();
+      render();
+    }
+
+    function removeItem(id) {
+      items = items.filter(it => it.id !== id);
+      saveState();
+      render();
+    }
+
+    function updateField(id, field, value, resultsOnly = false) {
+      const item = items.find(it => it.id === id);
+      if (!item) return;
+      item[field] = value;
+      saveState();
+      if (resultsOnly) updateResults();
+      else render();
+    }
+
+    // 入力要素を置き換えず、計算結果だけ更新してフォーカスと入力途中の値を保つ。
+    function updateResults() {
+      if (activeCalculator === 'unit') {
+        const prices = items.map(calculateUnitPrice);
+        const valid = prices.filter(price => price !== null);
+        const minimum = valid.length ? Math.min(...valid) : null;
+        document.querySelectorAll('.unit-table tbody tr').forEach((row, index) => {
+          const price = prices[index];
+          row.classList.toggle('is-cheapest', price !== null && price === minimum);
+          row.querySelector('.unit-result').textContent = price === null ? '—' : price.toFixed(2);
+        });
+        return;
+      }
+      const prices = items.map(calculateUnitPrice);
+      const validPrices = prices.filter(price => price > 0);
+      const minPrice = validPrices.length ? Math.min(...validPrices) : 0;
+      document.querySelectorAll('#itemList .card').forEach((card, index) => {
+        const price = prices[index];
+        const isCheapest = price > 0 && Math.abs(price - minPrice) < 0.01;
+        const diff = price > 0 && minPrice > 0 ? price - minPrice : 0;
+        card.classList.toggle('is-cheapest', isCheapest);
+        card.querySelector('.result-val').textContent = price > 0 ? price.toFixed(1) : '--.-';
+        card.querySelector('.result-comparison').innerHTML = isCheapest
+          ? '<span class="diff-badge best">最安値</span>'
+          : diff > 0
+            ? `<span class="diff-badge more">+${diff.toFixed(1)}円 (+${((diff / minPrice) * 100).toFixed(1)}%)</span>`
+            : '';
+      });
+    }
+
+    function sortByPrice() {
+      items.sort((a, b) => {
+        const pA = activeCalculator === 'unit' ? (calculateUnitPrice(a) ?? Infinity) : (calculateUnitPrice(a) || Infinity);
+        const pB = activeCalculator === 'unit' ? (calculateUnitPrice(b) ?? Infinity) : (calculateUnitPrice(b) || Infinity);
+        return pA - pB;
+      });
+      saveState();
+      render();
+    }
+
+    function resetAll() {
+      if (!confirm(`${activeCalculator === 'unit' ? '単価計算' : activeCalculator === 'tissue' ? 'ティッシュ換算' : 'トイペ換算'}の入力をすべて初期化しますか？`)) return;
+      items = activeCalculator === 'unit' ? blankUnitRows() : [];
+      saveState();
+      render();
+    }
+
+    // 画面レンダリング
+    function startRowDrag(event) {
+      if (event.button !== 0 || !event.isPrimary) return;
+      event.preventDefault();
+      const handle = event.currentTarget;
+      const row = handle.closest('tr');
+      const tbody = row.parentElement;
+      const pointerId = event.pointerId;
+      let pointerY = event.clientY;
+      const startY = pointerY;
+      let moved = false;
+      let frame;
+      row.classList.add('dragging');
+      handle.setPointerCapture(pointerId);
+
+      function positionRow() {
+        const next = [...tbody.children].find(candidate => {
+          if (candidate === row) return false;
+          const bounds = candidate.getBoundingClientRect();
+          return pointerY < bounds.top + bounds.height / 2;
+        });
+        if (row.nextElementSibling !== (next || null)) {
+          tbody.insertBefore(row, next || null);
+          handle.setPointerCapture(pointerId);
+        }
+      }
+      function move(moveEvent) {
+        if (moveEvent.pointerId !== pointerId) return;
+        pointerY = moveEvent.clientY;
+        moved ||= Math.abs(pointerY - startY) > 4;
+        if (moved) positionRow();
+      }
+      function scrollWhileDragging() {
+        if (moved) {
+          const top = document.querySelector('.action-bar').getBoundingClientRect().bottom + 30;
+          if (pointerY < top) window.scrollBy(0, -8);
+          else if (pointerY > window.innerHeight - 50) window.scrollBy(0, 8);
+          positionRow();
+        }
+        frame = requestAnimationFrame(scrollWhileDragging);
+      }
+      function finish(endEvent) {
+        if (endEvent.pointerId !== pointerId) return;
+        cancelAnimationFrame(frame);
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', finish);
+        handle.removeEventListener('pointercancel', finish);
+        handle.removeEventListener('lostpointercapture', finish);
+        if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+        if (endEvent.type === 'pointerup') {
+          const byId = new Map(items.map(item => [String(item.id), item]));
+          items = [...tbody.children].map(element => byId.get(element.dataset.id));
+          saveState();
+        }
+        render();
+      }
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', finish);
+      handle.addEventListener('pointercancel', finish);
+      handle.addEventListener('lostpointercapture', finish);
+      frame = requestAnimationFrame(scrollWhileDragging);
+    }
+
+    function moveRowWithKeyboard(event, id) {
+      if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      const index = items.findIndex(item => item.id === id);
+      const target = index + (event.key === 'ArrowUp' ? -1 : 1);
+      if (target < 0 || target >= items.length) return;
+      [items[index], items[target]] = [items[target], items[index]];
+      saveState();
+      render();
+      document.querySelector(`.unit-table tr[data-id="${id}"] .drag-handle`).focus();
+    }
+
+    function renderUnitTable(listEl) {
+      listEl.innerHTML = `<table class="unit-table" aria-label="商品ごとの単価一覧">
+        <colgroup><col style="width:28px"><col style="width:28%"><col style="width:21%"><col style="width:15%"><col><col style="width:30px"></colgroup>
+        <thead><tr><th scope="col" aria-label="並べ替え"></th><th scope="col">名前</th><th scope="col">価格（円）</th><th scope="col">個数</th><th scope="col">単価（円）</th><th scope="col" aria-label="削除"></th></tr></thead>
+        <tbody>${items.map((item, index) => `<tr data-id="${item.id}">
+          <td><button class="icon-btn drag-handle" aria-label="${index + 1}行目を並べ替え" title="ドラッグで並べ替え（↑↓キーでも移動）" onpointerdown="startRowDrag(event)" onkeydown="moveRowWithKeyboard(event, ${item.id})">☰</button></td>
+          <td><input type="text" aria-label="${index + 1}行目の名前" value="${escapeHtml(item.name)}" oninput="updateField(${item.id}, 'name', this.value, true)"></td>
+          <td><input type="number" min="0" step="any" inputmode="decimal" aria-label="${index + 1}行目の価格" value="${escapeHtml(String(item.price))}" oninput="updateField(${item.id}, 'price', this.value, true)"></td>
+          <td><input type="number" min="1" step="1" inputmode="numeric" aria-label="${index + 1}行目の個数" value="${escapeHtml(String(item.quantity))}" oninput="updateField(${item.id}, 'quantity', this.value, true)"></td>
+          <td class="unit-result">—</td>
+          <td><button class="icon-btn danger" aria-label="${index + 1}行目を削除" onclick="removeItem(${item.id})">✕</button></td>
+        </tr>`).join('')}</tbody></table>`;
+      updateResults();
+    }
+
+    function render() {
+      const listEl = document.getElementById('itemList');
+      listEl.innerHTML = '';
+      if (activeCalculator === 'unit') {
+        renderUnitTable(listEl);
+        return;
+      }
+
+      // 各アイテムの単価を計算して最安値を特定
+      const calculated = items.map(item => ({
+        ...item,
+        unitPrice: calculateUnitPrice(item)
+      }));
+
+      const validPrices = calculated.map(c => c.unitPrice).filter(p => p > 0);
+      const minPrice = validPrices.length > 0 ? Math.min(...validPrices) : 0;
+
+      calculated.forEach((item, index) => {
+        const isCheapest = item.unitPrice > 0 && Math.abs(item.unitPrice - minPrice) < 0.01;
+        const diff = item.unitPrice > 0 && minPrice > 0 ? (item.unitPrice - minPrice) : 0;
+        const diffPercent = minPrice > 0 && diff > 0 ? ((diff / minPrice) * 100).toFixed(1) : 0;
+
+        const card = document.createElement('div');
+        card.className = `card ${isCheapest ? 'is-cheapest' : ''}`;
+
+        card.innerHTML = `
+          <div class="card-header">
+            <input type="text" class="item-name-input" value="${escapeHtml(item.name)}" 
+              oninput="updateField(${item.id}, 'name', this.value, true)" placeholder="商品名・特徴">
+            <div class="card-actions">
+              <button class="icon-btn" onclick="cloneItem(${item.id})" title="複製">📄</button>
+              <button class="icon-btn danger" onclick="removeItem(${item.id})" title="削除">✕</button>
+            </div>
+          </div>
+
+          <div class="result-banner">
+            <div>
+              <div class="result-label">${activeCalculator === 'tissue' ? '200組入り1箱あたり' : '50mシングル1個あたり'}</div>
+              <div class="result-main">
+                <span class="result-val">${item.unitPrice > 0 ? item.unitPrice.toFixed(1) : '--.-'}</span>
+                <span class="result-unit">円</span>
+              </div>
+            </div>
+            <div class="result-comparison">
+              ${isCheapest ? `<span class="diff-badge best">最安値</span>` : 
+                (diff > 0 ? `<span class="diff-badge more">+${diff.toFixed(1)}円 (+${diffPercent}%)</span>` : '')}
+            </div>
+          </div>
+
+          <div class="input-grid">
+            <!-- 税込価格 -->
+            <div class="input-group">
+              <label class="input-label">税込価格</label>
+              <div class="input-wrapper">
+                <input type="number" inputmode="decimal" class="input-field" value="${item.price || ''}" 
+                  oninput="updateField(${item.id}, 'price', parseFloat(this.value) || 0, true)">
+                <span class="input-suffix">円</span>
+              </div>
+            </div>
+
+            ${activeCalculator === 'tissue' ? `
+            <div class="input-group">
+              <label class="input-label" for="pairs-${item.id}">1箱の組数</label>
+              <div class="input-wrapper">
+                <input id="pairs-${item.id}" type="number" inputmode="numeric" min="1" step="1" class="input-field" value="${item.pairs || ''}"
+                  oninput="updateField(${item.id}, 'pairs', parseInt(this.value, 10) || 0, true)">
+                <span class="input-suffix">組</span>
+              </div>
+            </div>
+            <div class="input-group">
+              <label class="input-label" for="boxes-${item.id}">入数</label>
+              <div class="input-wrapper">
+                <input id="boxes-${item.id}" type="number" inputmode="numeric" min="1" step="1" class="input-field" value="${item.boxes || ''}"
+                  oninput="updateField(${item.id}, 'boxes', parseInt(this.value, 10) || 0, true)">
+                <span class="input-suffix">箱</span>
+              </div>
+            </div>
+            ` : `
+            <!-- タイプ（シングル/ダブル） -->
+            <div class="input-group">
+              <label class="input-label">タイプ</label>
+              <div class="type-toggle">
+                <button class="type-btn ${!item.isDouble ? 'active' : ''}" 
+                  onclick="updateField(${item.id}, 'isDouble', false)">シングル</button>
+                <button class="type-btn ${item.isDouble ? 'active' : ''}" 
+                  onclick="updateField(${item.id}, 'isDouble', true)">ダブル</button>
+              </div>
+            </div>
+
+            <!-- 1ロールの長さ -->
+            <div class="input-group">
+              <label class="input-label">1ロールの長さ</label>
+              <div class="input-wrapper">
+                <input type="number" inputmode="decimal" class="input-field" value="${item.length || ''}" 
+                  oninput="updateField(${item.id}, 'length', parseFloat(this.value) || 0, true)">
+                <span class="input-suffix">m</span>
+              </div>
+              <div class="quick-chips">
+                <span class="chip" onclick="updateField(${item.id}, 'length', 25)">25m</span>
+                <span class="chip" onclick="updateField(${item.id}, 'length', 50)">50m</span>
+                <span class="chip" onclick="updateField(${item.id}, 'length', 75)">75m</span>
+                <span class="chip" onclick="updateField(${item.id}, 'length', 100)">100m</span>
+              </div>
+            </div>
+
+            <!-- ロール数 -->
+            <div class="input-group">
+              <label class="input-label">ロール数（入数）</label>
+              <div class="input-wrapper">
+                <input type="number" inputmode="numeric" class="input-field" value="${item.rolls || ''}" 
+                  oninput="updateField(${item.id}, 'rolls', parseInt(this.value) || 0, true)">
+                <span class="input-suffix">個</span>
+              </div>
+              <div class="quick-chips">
+                <span class="chip" onclick="updateField(${item.id}, 'rolls', 4)">4個</span>
+                <span class="chip" onclick="updateField(${item.id}, 'rolls', 8)">8個</span>
+                <span class="chip" onclick="updateField(${item.id}, 'rolls', 12)">12個</span>
+                <span class="chip" onclick="updateField(${item.id}, 'rolls', 18)">18個</span>
+              </div>
+            </div>
+            `}
+          </div>
+        `;
+
+        listEl.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      return (str || '').replace(/[&<>'"]/g, 
+        tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+      );
+    }
+  </script>
+</body>
+</html>
